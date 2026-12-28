@@ -196,3 +196,21 @@ def test_svs_adapter_clear_error_without_openslide(tmp_path: Path):
     except ImportError:
         with pytest.raises(RuntimeError, match="OpenSlide"):
             tile_image(fake_svs)
+
+
+def test_discovery_html_report_and_top_k_crops_generated(tmp_path: Path):
+    in_dir = tmp_path / "kpmp_open"
+    out_dir = tmp_path / "out"
+    in_dir.mkdir()
+    _build_synthetic_biopsy_slide(in_dir / "slide_report.png", tile=64, grid=6)
+
+    manifest = run_pipeline(in_dir, out_dir, tile_size=64, top_k=5, seed=42)
+    report_html = out_dir / "DISCOVERY_REPORT.html"
+    assert manifest["discovery_report_html"] == "DISCOVERY_REPORT.html"
+    assert report_html.is_file()
+    content = report_html.read_text(encoding="utf-8")
+    assert "OPEN_KPMP_ONLY" in content
+    assert "Non-Clinical Research Notice" in content
+    assert "data:image/png;base64," in content
+    crops = list((out_dir / "anomaly_crops").glob("rank_*.png"))
+    assert len(crops) == 5

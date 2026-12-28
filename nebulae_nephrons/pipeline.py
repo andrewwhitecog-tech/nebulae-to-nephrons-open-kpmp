@@ -31,6 +31,8 @@ from scipy.ndimage import gaussian_filter, laplace, sobel
 from sklearn.ensemble import IsolationForest
 from sklearn.neighbors import NearestNeighbors
 
+from .report_builder import build_discovery_html, save_top_k_tile_crops
+
 
 IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".tif", ".tiff", ".svs")
 
@@ -280,17 +282,23 @@ def run_pipeline(
         })
     ranked.sort(key=lambda r: r["ensemble_score"], reverse=True)
 
+    source_map = {fp.name: fp for fp in files}
+    top_enriched = save_top_k_tile_crops(ranked[:top_k], source_map=source_map, output_dir=output_dir)
+    heatmaps = _render_spatial_heatmaps(ranked, output_dir)
+
     manifest = {
         "generated_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "pipeline_version": "0.1.0",
+        "pipeline_version": "0.2.0",
         "data_provenance": data_provenance,
         "seed": seed,
         "files_scanned": len(files),
         "tissue_tiles_scored": len(all_tiles),
-        "top_anomalies": ranked[:top_k],
+        "top_anomalies": top_enriched,
         "input_sha256": input_hashes,
-        "heatmap_pngs": _render_spatial_heatmaps(ranked, output_dir),
+        "heatmap_pngs": heatmaps,
+        "discovery_report_html": "DISCOVERY_REPORT.html",
     }
+    build_discovery_html(manifest, output_dir=output_dir)
     (output_dir / "RUN_MANIFEST.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     (output_dir / "ALL_TILE_SCORES.json").write_text(json.dumps(ranked, indent=2), encoding="utf-8")
     return manifest
